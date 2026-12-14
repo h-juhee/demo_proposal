@@ -5,7 +5,6 @@ import { PRODUCT_SIZE_PRESETS } from '../data/productSizeGuide.js';
 import { downloadProposal } from '../api/downloadProposal.js';
 import { createDesignerRequestHtml, fileToDataUrl } from '../utils/designerRequestHtml.js';
 import { CUSTOM_PROJECT_TYPE, resolveProjectType } from '../utils/projectTypes.js';
-import { resolveConceptImage } from '../utils/imageAnnotations.js';
 import { buildDesignerRequestNotes, parseDesignerRequestNotes } from '../utils/designerRequestNotes.js';
 import { compressImageDataUrl, compressImageFile } from '../utils/compressImage.js';
 
@@ -41,19 +40,7 @@ const resizeRequestTextarea = (textarea) => {
   textarea.style.overflowY = 'hidden';
 };
 
-const toDesignerPlan = (concept = {}) => ({
-  designGuide: concept.designIntent || concept.designDirection || '',
-  requiredFacts: concept.designerRequiredFacts || '',
-  meetingNotes: concept.designerMeetingNotes || '',
-  mainCopy: concept.mainCopy || concept.copyHierarchyMain || '',
-  subCopy1: concept.subCopy1 || concept.copyHierarchySub1 || '',
-  subCopy2: concept.subCopy2 || concept.copyHierarchySub2 || '',
-  subCopy3: concept.subCopy3 || '',
-  subCopy4: concept.subCopy4 || ''
-});
-
-const getSharedReferences = (sharedFormData, proposal) => {
-  const assetReferences = (sharedFormData?.requiredAssets || [])
+const getSharedReferences = (sharedFormData) => (sharedFormData?.requiredAssets || [])
     .filter((asset) => asset.previewUrl)
     .map((asset) => ({
       assetId: asset.id,
@@ -63,28 +50,10 @@ const getSharedReferences = (sharedFormData, proposal) => {
       url: asset.previewUrl,
       dataUrl: asset.previewUrl
     }));
-  const conceptReferences = (proposal?.concepts || []).flatMap((concept, index) => {
-    const image = resolveConceptImage(concept);
-    if (!image.url) return [];
-    return [{
-      assetId: `concept-image-${concept.id || index}`,
-      conceptImage: true,
-      planIndex: index,
-      file: null,
-      name: concept.imageFileName || `concept-${index + 1}.png`,
-      url: image.url,
-      dataUrl: image.url
-    }];
-  });
-  const seen = new Set();
-  return [...conceptReferences, ...assetReferences].filter((reference) => {
-    if (seen.has(reference.url)) return false;
-    seen.add(reference.url);
-    return true;
-  });
-};
 
-function DesignerRequestGuideScreen({ onBack, onOpenDirectorView, sharedFormData, onSharedFormChange, hospitalLookup, onHospitalSelect, proposal, onConceptFieldChange, onNotionUploadSuccess }) {
+function DesignerRequestGuideScreen({
+  onOpenHistory, sharedFormData, onSharedFormChange, hospitalLookup, onHospitalSelect, onSave
+}) {
   const formRef = useRef(null);
   const sizeMenuRef = useRef(null);
 
@@ -107,9 +76,8 @@ function DesignerRequestGuideScreen({ onBack, onOpenDirectorView, sharedFormData
       document.removeEventListener('keydown', closeSizeMenuOnEscape);
     };
   }, []);
-  const proposalPlans = Array.isArray(proposal?.concepts) ? proposal.concepts.map(toDesignerPlan) : [];
   const storedPlans = Array.isArray(sharedFormData?.designerRequestPlans) ? sharedFormData.designerRequestPlans : [];
-  const sharedPlans = proposalPlans.length ? proposalPlans : storedPlans;
+  const sharedPlans = storedPlans;
   const primaryConcept = sharedPlans[0] || createEmptyPlan();
   const [form, setForm] = useState({
     workName: resolveProjectType(sharedFormData),
@@ -128,7 +96,7 @@ function DesignerRequestGuideScreen({ onBack, onOpenDirectorView, sharedFormData
     unit: '',
     ...getDesignerSizeState(sharedFormData),
     pdfNeeded: (sharedFormData?.fileFormat || []).includes?.('PDF') ? 'O' : 'X',
-    printNeeded: '',
+    printNeeded: ({ 필요: 'O', 불필요: 'X' })[sharedFormData.isPrintNeeded] || '',
     publishLocation: sharedFormData?.publishMedium || '',
     requiredRequest: buildDesignerRequestNotes(sharedFormData?.requiredFacts, sharedFormData?.meetingNotes)
   });
@@ -139,7 +107,7 @@ function DesignerRequestGuideScreen({ onBack, onOpenDirectorView, sharedFormData
   // References are edited locally while this screen is open. Do not replace
   // this array from props after each shared-form update: a delayed parent
   // snapshot can contain only the latest file and erase the previous preview.
-  const [references, setReferences] = useState(() => getSharedReferences(sharedFormData, proposal));
+  const [references, setReferences] = useState(() => getSharedReferences(sharedFormData));
   const [additionalPlans, setAdditionalPlans] = useState(() => sharedPlans.slice(1));
   const [saved, setSaved] = useState(false);
   const [isProductListOpen, setIsProductListOpen] = useState(false);
@@ -156,20 +124,6 @@ function DesignerRequestGuideScreen({ onBack, onOpenDirectorView, sharedFormData
   const filteredProductTypeNames = matchedProductPreset || !normalizedWorkName
     ? PRODUCT_TYPE_NAMES
     : PRODUCT_TYPE_NAMES.filter((name) => name.toLowerCase().includes(normalizedWorkName));
-
-  const handleOpenDirectorReview = () => {
-    const plans = [{
-      designGuide: form.designGuide,
-      requiredFacts: requestNotes.requiredFacts,
-      meetingNotes: requestNotes.meetingNotes,
-      mainCopy: form.mainCopy,
-      subCopy1: form.subCopy1,
-      subCopy2: form.subCopy2,
-      subCopy3: form.subCopy3,
-      subCopy4: form.subCopy4
-    }, ...additionalPlans];
-    onOpenDirectorView?.({ form, plans, proposal });
-  };
 
   useEffect(() => {
     setForm((current) => ({
@@ -194,8 +148,7 @@ function DesignerRequestGuideScreen({ onBack, onOpenDirectorView, sharedFormData
     sharedFormData?.requiredFacts,
     sharedFormData?.meetingNotes,
     sharedFormData?.fileFormat,
-    sharedFormData?.isPrintNeeded,
-    proposal?.concepts
+    sharedFormData?.isPrintNeeded
   ]);
 
   useEffect(() => {
@@ -267,7 +220,6 @@ function DesignerRequestGuideScreen({ onBack, onOpenDirectorView, sharedFormData
     updateSharedField(field, value);
     if (COPY_FIELDS.some(([copyField]) => copyField === field) || field === 'designGuide') {
       updateSharedPlan(0, field, value);
-      onConceptFieldChange?.(0, field === 'designGuide' ? 'designIntent' : field, value);
     }
   };
 
@@ -277,7 +229,6 @@ function DesignerRequestGuideScreen({ onBack, onOpenDirectorView, sharedFormData
     setUploadMessage(null);
     setAdditionalPlans((current) => current.map((plan, index) => index === planIndex ? { ...plan, [field]: value } : plan));
     updateSharedPlan(planIndex + 1, field, value);
-    onConceptFieldChange?.(planIndex + 1, field === 'designGuide' ? 'designIntent' : field, value);
   };
 
   const updateSizes = (sizeOptions, sizeText = form.sizeText) => {
@@ -336,7 +287,7 @@ function DesignerRequestGuideScreen({ onBack, onOpenDirectorView, sharedFormData
     setSaved(false);
     setUploadMessage(null);
     setForm((current) => ({ ...current, hospital }));
-    onSharedFormChange?.((current) => ({ ...current, hospitalName: hospital }));
+    onSharedFormChange?.((current) => ({ ...current, hospitalName: hospital, hospitalId: null }));
   };
 
   const handleHospitalSelect = async (hospital) => {
@@ -495,7 +446,7 @@ function DesignerRequestGuideScreen({ onBack, onOpenDirectorView, sharedFormData
         html
       });
       setSaved(true);
-      const historyResult = await onNotionUploadSuccess?.();
+      const historyResult = await onSave();
       setUploadMessage({ type: 'success', text: historyResult?.warning || '디자인 요청서 HTML 다운로드를 요청했습니다.' });
     } catch (error) {
       setUploadMessage({ type: 'error', text: error?.message || '데모 저장에 실패했습니다.' });
@@ -508,7 +459,7 @@ function DesignerRequestGuideScreen({ onBack, onOpenDirectorView, sharedFormData
     <div className="pb-shell pb-designer-guide-shell">
       <form ref={formRef} className="pb-designer-guide-card" onSubmit={handleSubmit}>
         <div className="pb-designer-guide-top-actions">
-          <button type="button" className="pb-update-history-button" onClick={handleOpenDirectorReview}>원장 검토 화면</button>
+          <button type="button" className="pb-update-history-button" onClick={onOpenHistory}>내 작성 기록</button>
           <button type="button" className="pb-update-history-button" onClick={handleExportHtml} disabled={isExportingHtml}>
             {isExportingHtml ? 'HTML 저장 중...' : 'HTML로 저장'}
           </button>
@@ -519,7 +470,7 @@ function DesignerRequestGuideScreen({ onBack, onOpenDirectorView, sharedFormData
           <div>
             <p className="pb-eyebrow">DESIGN REQUEST GUIDE</p>
             <h1>디자인 요청 기획안 작성</h1>
-            <p>디자이너가 바로 작업할 수 있도록 필요한 내용을 입력해 주세요.</p>
+            <p>병원명에 ‘데모’를 입력해 가상 병원을 선택하세요. 작성 기록은 이 브라우저에 남으니 가상 자료만 사용해 주세요.</p>
           </div>
         </div>
 
@@ -739,7 +690,6 @@ function DesignerRequestGuideScreen({ onBack, onOpenDirectorView, sharedFormData
 
         {uploadMessage && <p className={`pb-designer-save-status ${uploadMessage.type}`} role="status">{uploadMessage.text}</p>}
         <div className="pb-designer-guide-actions">
-          <button type="button" className="pb-secondary-button" onClick={onBack}>이전으로</button>
           <button type="submit" className="pb-primary-cta" disabled={isUploading}>{isUploading ? '저장 중...' : '데모 저장'}</button>
         </div>
       </form>

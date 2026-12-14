@@ -10,6 +10,8 @@ const formatSavedAt = (value) => {
   }).format(date);
 };
 
+const designerOnly = records => records.filter(entry => entry.builderStep === 'designer-guide');
+
 function ProposalHistoryModal({ isOpen, onClose, onRestore }) {
   const [entries, setEntries] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -22,7 +24,7 @@ function ProposalHistoryModal({ isOpen, onClose, onRestore }) {
     setIsLoading(true);
     setError('');
     loadStoredProposalHistory().then((records) => {
-      if (active) setEntries(records);
+      if (active) setEntries(designerOnly(records));
     }).catch(() => {
       if (active) setError('작성 기록을 읽지 못했습니다. 브라우저의 저장소 접근 설정을 확인해 주세요.');
     }).finally(() => {
@@ -45,7 +47,7 @@ function ProposalHistoryModal({ isOpen, onClose, onRestore }) {
   const handleDelete = async (entry) => {
     if (!window.confirm(`‘${entry.title}’ 기록을 삭제할까요?`)) return;
     try {
-      setEntries(await removeStoredProposalHistory(entry.id));
+      setEntries(designerOnly(await removeStoredProposalHistory(entry.id)));
       setError('');
     } catch {
       setError('기록을 삭제하지 못했습니다. 다시 시도해 주세요.');
@@ -76,7 +78,7 @@ function ProposalHistoryModal({ isOpen, onClose, onRestore }) {
                 <time dateTime={entry.savedAt}>{formatSavedAt(entry.savedAt)}</time>
                 <h3>{entry.title}</h3>
                 <p>{[
-                  entry.builderStep === 'designer-guide' ? '디자이너 제작 화면' : entry.viewType === 'internal' ? '내부 제작용' : '원장 공유용',
+                  '디자인 요청서',
                   entry.projectType,
                   entry.authorName && `작성자 ${entry.authorName}`
                 ].filter(Boolean).join(' · ')}</p>
