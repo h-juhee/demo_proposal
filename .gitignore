@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env*
+*.log
+*.zip
+*.pem
+*.key
+*.local
+.vercel/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+test-results/
+playwright-report/
+coverage/

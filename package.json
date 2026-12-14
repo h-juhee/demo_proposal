@@ -1,0 +1,21 @@
+{
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5180",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "konva": "^10.3.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "react-konva": "^19.2.5"
+  },
+  "private": true,
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "vite": "^8.4.2"
+  },
+  "name": "proposal-studio-demo"
+}
